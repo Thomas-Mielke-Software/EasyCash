@@ -320,6 +320,22 @@ robuster in hosted-WPF-Szenarien.
   stattdessen eine Rückfrage mit dem Archiv-Hinweis; "Nein" nimmt den Namen
   zurück (`SetzeNameOhneRueckfrage`). Ausnahme: das erste Benennen eines in
   dieser Sitzung angelegten Kontos ("Neues Konto" --> Name).
+- **Laufende Belegnummern** (Stand 2026-12-10, Port aus `buchendlg.cpp`):
+  Logik in `BuchungsDocument.BelegnummerVorschlag/-Kurzwahl/
+  VermerkeVergebeneBelegnummern` (Tests `BelegnummernTests`). Format wie v3
+  "E0001"/"A0001", nur bei eingeschalteter Einstellung (sonst leeres Feld).
+  Wechsel Einnahme/Ausgabe tauscht den Vorschlag, solange das Feld noch ihn
+  (oder nichts) enthält -- eine eigene Eingabe bleibt. Ein einzelnes "B"/"K"
+  wird zur Bank-/Kassennummer, Fokus springt ins Konto. Weitergezählt wird
+  im VM bei OK/Weiterbuchen, wenn die aktuelle Nummer in einer gebuchten
+  Buchung vorkommt (auch "A0042/1" aus einem Beleg-Template; E nur bei
+  Einnahmen, A nur bei Ausgaben) -- also auch beim Bearbeiten/Kopieren mit
+  neuer Belegnummer (v3 zählte dort nicht weiter, Bedingung `!m_ppb`). Die
+  Kopier-Wege in der Bridge belegen nur noch vor, zählen nicht selbst.
+- **Weiterbuchen frischt die Ansicht auf** (Fix 2026-12-10): der Handler
+  ruft auch `JournalEmbed.AktualisiereAlle` (vorher nur das alte modale
+  Journal), und `ECT_ShowBuchungDialog` liefert TRUE, wenn vor einem
+  Abbrechen weitergebucht wurde -- sonst blieb die Buchung unsichtbar.
 - **Feld-Reihenfolge**: Beschreibung steht VOR Betrag/MWSt (anders als im
   MFC-Original) — die Wahl einer Buchungsvorlage setzt die MWSt., ist der
   Betragseingabe also logisch vorgelagert.
@@ -387,6 +403,27 @@ robuster in hosted-WPF-Szenarien.
   Filter umgestellt (`MonatsFilterAendern` ->
   `ECT_JournalRegistriereMonatsFilterWechsel` ->
   `CEasyCashView::JournalWpfMonatsFilterWechsel`, Hinweis in der Statuszeile)
+- **Konto-Spalte im Journal nach Datum** (Stand 2026-12-10): Unterspalte
+  RECHTS IN der Beschreibungszelle (Ansicht + Druck), damit die
+  Spaltenindizes gleich bleiben. Schalter `[Allgemein]JournalKontospalte`
+  (`GlobaleEinstellungen.JournalKontospalte`, bool?: 1 immer / 0 nie /
+  2 automatisch = Default), Tri-State-Checkbox in Einstellungen -->
+  Allgemein, dazu Untermenü "Konto-Spalte" im Journal-Kontextmenü.
+  Breite = längster Kontoname, höchstens 40 % des Beschreibungsplatzes;
+  Automatik (`ECTEngine/KontoSpaltenHeuristik.cs`, Tests
+  `KontoSpaltenHeuristikTests`): auch MIT Spalte dürfen höchstens 5 % ALLER
+  Beschreibungen umbrechen, sonst wird sie schmaler (Namen mit "...",
+  Tooltip) und unter ~10 Zeichen ausgeblendet -- bei großem Zoom
+  verschwindet sie also von selbst. Die Regel muss MONOTON in der Breite
+  bleiben (feste Bezugsbreite = Beschreibung an der 5-%-Grenze, genau ein
+  `Umschaltpunkt`, ein Test fährt alle Breiten ab). Die erste Fassung
+  zählte nur "zusätzliche" Umbrüche gegenüber dem aktuellen Platz und
+  flackerte beim Ziehen am Fensterrand. Bei aktivem Konto-Filter gibt es sie
+  nie (auch nicht bei "immer"); stattdessen nennt die Abschnitts-Überschrift
+  das Konto ("EINNAHMEN für 2025 - Konto: Honorare", `KontoFilterAnzeige`,
+  derselbe Text im Druck-Untertitel). Textbreiten misst das VM nur nach
+  Neuaufbau/Zoom (`MesseKontoSpaltenTexte`), beim Größenändern
+  (`ListenBreite` aus dem Code-Behind) wird nur neu gerechnet.
 - **Betragsspalten nach Inhalt** (Netto/USt-Betrag/Brutto/Saldo, im
   Anlagenverzeichnis alle Geldspalten): `BerechneBetragsSpalten()` misst den
   längsten angezeigten Betrag (Consolas, darum genügt die Zeichenanzahl) und
@@ -430,6 +467,9 @@ robuster in hosted-WPF-Szenarien.
   `CNavigation::OnSize` denselben Hook ruft)
 - `OnDraw` und `OnUpdate` haben Frühausstieg bei `IstJournalWpfAktiv()`
 - `SetzeZoomfaktor` ruft `ECT_JournalSetzeZoom`
+- Im Plugin-Modus (`pPluginWnd`) sind Zoom-Knopf, Zoom-Menü und
+  Strg+'+'/'-' ausgegraut (Frühausstieg am Anfang von
+  `CEasyCashView::OnCmdMsg`) -- ActiveX-Plugins haben keinen Zoom-Kanal.
 
 ### ECTViews — Stammdaten-Verwaltung (komplett, Stand 2026-07-07)
 - `StammdatenVerwaltenView` ersetzt `CIconAuswahlBetrieb`/`CIconAuswahlBestandskonto`

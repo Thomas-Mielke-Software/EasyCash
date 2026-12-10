@@ -65,6 +65,9 @@ namespace ECTViews.Journal
         public string DatumText { get; set; }
         public string BelegText { get; set; }
         public string BeschreibungText { get; set; }
+        /// <summary>E/Ü-Konto -- angezeigt nur in der (optionalen)
+        /// Konto-Spalte des Journals nach Datum.</summary>
+        public string KontoText { get; set; }
         public string NettoText { get; set; }
         public string MwstSatzText { get; set; }
         public string MwstBetragText { get; set; }

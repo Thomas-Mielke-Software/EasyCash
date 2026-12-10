@@ -213,6 +213,12 @@ namespace ECTViews.Views
             viewModel.RequestClose += () => Close();
             viewModel.PresetNotizAnzeigen += ZeigeNotizBalloon;
             viewModel.RequestFokus += OnRequestFokus;
+            // B/K-Kurzwahl im Belegfeld: weiter zur Konto-Auswahl (wie v3).
+            // Verzoegert, damit die Bindung den ersetzten Text erst noch ins
+            // Feld zurueckschreibt.
+            viewModel.RequestKontoFokus += () => Dispatcher.BeginInvoke(
+                new Action(() => { if (KontoBox.IsVisible && KontoBox.IsEnabled) KontoBox.Focus(); }),
+                DispatcherPriority.Background);
             viewModel.PropertyChanged += (s, e) =>
             {
                 if (e.PropertyName == nameof(BuchungViewModel.AbgelehnteBuchenVersuche))

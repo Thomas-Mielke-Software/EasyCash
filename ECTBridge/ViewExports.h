@@ -42,8 +42,9 @@ extern "C" {
 ///
 /// Rückgabe:
 ///   TRUE wenn eine Buchung erstellt wurde (sie wurde bereits in das
-///   Dokument eingefügt und die Engine synchronisiert).
-///   FALSE wenn der Dialog abgebrochen wurde.
+///   Dokument eingefügt und die Engine synchronisiert) -- auch dann, wenn
+///   der Dialog zuletzt abgebrochen, vorher aber "weitergebucht" wurde.
+///   FALSE wenn der Dialog ohne jede Buchung abgebrochen wurde.
 /// </summary>
 ECTBRIDGE_API BOOL ECT_ShowBuchungDialog(
     void* pDocBridge, BOOL bAusgaben, HWND hWndOwner);

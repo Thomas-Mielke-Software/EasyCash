@@ -41,6 +41,8 @@ namespace ECTViews.Druck
             new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28));
         private static readonly Brush FarbeGrau =
             new SolidColorBrush(Color.FromRgb(0x90, 0x90, 0x90));
+        private static readonly Brush FarbeKonto =
+            new SolidColorBrush(Color.FromRgb(0x50, 0x50, 0x50));
         private static readonly FontFamily SchriftBetraege = new FontFamily("Consolas");
 
         /// <summary>
@@ -169,7 +171,7 @@ namespace ECTViews.Druck
                 teile.Add("Quartal " + (filter.MonatsFilter - 12));
 
             if (filter.IstKontenFilterAktiv)
-                teile.Add("Konto: " + filter.KontenFilter);
+                teile.Add(JournalViewModel.KontoFilterAnzeige(filter));
             if (!string.IsNullOrEmpty(filter.BetriebFilter))
                 teile.Add("Betrieb: " + filter.BetriebFilter);
             if (!string.IsNullOrEmpty(filter.BestandskontoFilter))
@@ -189,6 +191,9 @@ namespace ECTViews.Druck
             // [Netto][USt%][USt-Betr][Brutto][Saldo][AfA-Nr]
             public double IconBetrieb, IconBK, Datum, Beleg;
             public double Netto, Satz, Betrag, Brutto, Saldo, Afa;
+            // Konto-Unterspalte innerhalb der Beschreibungszelle (Journal
+            // nach Datum, nur wenn am Bildschirm sichtbar); 0 = keine.
+            public double Konto;
             public double IconGroesse;
             public bool ZeigeSteuer, ZeigeSaldo, ZeigeAfa, ZeigeBeleg;
         }
@@ -231,6 +236,11 @@ namespace ECTViews.Druck
             l.Brutto      = Normiert(vm.BruttoSpaltenBreite, 110.0);
             l.Saldo       = l.ZeigeSaldo ? Normiert(vm.SaldoSpaltenBreite, 110.0) : 0;
             l.Afa         = l.ZeigeAfa ? 60.0 * S : 0;
+            // Konto: wie am Bildschirm (WYSIWYG), aber gedeckelt -- die
+            // Bildschirmbreite kann bei breitem Fenster mehr hergeben als
+            // eine A4-Zeile.
+            l.Konto       = vm.ZeigeKontoSpalte
+                ? Math.Min(Normiert(vm.KontoSpaltenBreite, 0.0), 160.0 * S) : 0;
             l.IconGroesse = DruckSchrift * 4.0 / 3.0;
 
             return l;
@@ -265,6 +275,18 @@ namespace ECTViews.Druck
                 });
             }
             return grid;
+        }
+
+        /// <summary>Spalte 4 als eigenes Grid: Beschreibung (Stern) + ggf.
+        /// Konto-Unterspalte -- Spiegel der Beschreibungszelle in
+        /// JournalView.xaml. Die Zellen-Ränder (3 links/rechts) bringen die
+        /// Textblöcke selbst mit.</summary>
+        private static Grid BeschreibungsZelle(Grid grid, Layout l)
+        {
+            var zelle = BaueGrid(new[] { -1.0, l.Konto });
+            Grid.SetColumn(zelle, 4);
+            grid.Children.Add(zelle);
+            return zelle;
         }
 
         private static TextBlock Zelle(
@@ -349,7 +371,10 @@ namespace ECTViews.Druck
             Zelle(grid, 2, "Datum", schrift, gewicht: FontWeights.SemiBold);
             if (l.ZeigeBeleg && h.ZeigeBelegnummer)
                 Zelle(grid, 3, "Beleg", schrift, gewicht: FontWeights.SemiBold);
-            Zelle(grid, 4, "Beschreibung", schrift, gewicht: FontWeights.SemiBold);
+            var beschreibung = BeschreibungsZelle(grid, l);
+            Zelle(beschreibung, 0, "Beschreibung", schrift, gewicht: FontWeights.SemiBold);
+            if (l.Konto > 0)
+                Zelle(beschreibung, 1, "Konto", schrift, gewicht: FontWeights.SemiBold);
             if (l.ZeigeSteuer && h.ZeigeSteuer)
             {
                 Zelle(grid, 5, "Netto", schrift, TextAlignment.Right,
@@ -387,7 +412,11 @@ namespace ECTViews.Druck
             string beschreibung = b.IstGruppenMitglied
                 ? "[G] " + (b.BeschreibungText ?? "")
                 : b.BeschreibungText;
-            Zelle(grid, 4, beschreibung, schrift, umbruch: true);
+            var zelle = BeschreibungsZelle(grid, l);
+            Zelle(zelle, 0, beschreibung, schrift, umbruch: true);
+            if (l.Konto > 0)
+                Zelle(zelle, 1, b.KontoText, schrift, farbe: FarbeKonto)
+                    .TextTrimming = TextTrimming.CharacterEllipsis;
 
             if (l.ZeigeSteuer)
             {

@@ -46,11 +46,15 @@ namespace ECTBridge
     {
     public:
         System::IntPtr m_pBridge;
+        // Anzahl der per "Weiterbuchen" gebuchten Vorgaenge -- auch wenn der
+        // Dialog danach abgebrochen wird, ist dann etwas gebucht worden.
+        int m_nGebucht;
 
         void OnBuchenUndNaechste(System::Collections::Generic::IReadOnlyList<ECTEngine::Buchung^>^ buchungen)
         {
             auto* bridge = static_cast<CEasyCashDocBridge*>(m_pBridge.ToPointer());
             if (!bridge || buchungen == nullptr || buchungen->Count == 0) return;
+            m_nGebucht++;
 
             auto engine = GetEngine(bridge);
             // Bei Buchungsgruppen kommen mehrere Buchungen auf einmal
@@ -73,8 +77,13 @@ namespace ECTBridge
             }
             bridge->SetModifiedFlag(csMeldung);
 
-            // Offenes WPF-Journal sofort nachziehen.
+            // Offenes WPF-Journal sofort nachziehen -- das modale (alt) UND
+            // das in die Ansicht eingebettete; Letzteres fehlte, die
+            // weitergebuchte Buchung erschien erst beim naechsten Neuaufbau
+            // (bei "Abbrechen" danach gar nicht, OnUpdate der nativen View
+            // steigt im WPF-Modus frueh aus).
             ECTViews::Journal::JournalHost::AktualisiereOffenesJournal();
+            ECTViews::Journal::JournalEmbed::AktualisiereAlle(nullptr);
 
             // Buchungsgruppe als Block markieren
             if (buchungen->Count > 1)
@@ -114,8 +123,10 @@ static BOOL ECTBridge_ShowBuchungDialogIntern(
             ECTViews::ViewHost::ZeigeBuchungDialog(
                 engine, bAusgaben != 0, hwnd, weiterCb, nVorlagenSlot);
 
+        // Abgebrochen. Wurde vorher weitergebucht, trotzdem TRUE melden: der
+        // Aufrufer frischt daraufhin Journal/Formlos/Formular auf.
         if (ergebnis == nullptr || ergebnis->Count == 0)
-            return FALSE;  // Abgebrochen
+            return weiterHandler->m_nGebucht > 0 ? TRUE : FALSE;
 
         // Buchung(en) in die Engine einfügen
         for each (ECTEngine::Buchung^ b in ergebnis)
@@ -377,12 +388,11 @@ BOOL ECT_ShowBuchungKopierenDialog(
         ECTEngine::Buchung^ vorlage = originalRef->Clone();
         vorlage->EntferneGruppe();   // Kopie soll NICHT Gruppen-Mitglied werden
 
+        // "E0001"/"A0001" bzw. leer, wenn die laufenden Belegnummern der
+        // Buchungsart aus sind (wie BuchenDlg::InitDlg). Weitergezaehlt wird
+        // im Dialog beim Buchen -- nur wenn die Nummer stehen bleibt.
         if (bNeueBelegnummer)
-        {
-            vorlage->Belegnummer = (vorlage->Art == ECTEngine::Buchungsart::Einnahme)
-                ? engine->LaufendeBelegnrEinnahmen.ToString()
-                : engine->LaufendeBelegnrAusgaben.ToString();
-        }
+            vorlage->Belegnummer = engine->BelegnummerVorschlag(vorlage->Art);
 
         IntPtr hwnd = IntPtr((void*)hWndOwner);
         ECTEngine::Buchung^ neu =
@@ -394,15 +404,6 @@ BOOL ECT_ShowBuchungKopierenDialog(
         // Als NEUE Buchung einfügen (nicht ersetzen)
         engine->Buchungen->Add(neu);
         engine->InkrementBuchungszaehler();
-
-        if (bNeueBelegnummer)
-        {
-            if (neu->Art == ECTEngine::Buchungsart::Einnahme)
-                engine->LaufendeBelegnrEinnahmen++;
-            else
-                engine->LaufendeBelegnrAusgaben++;
-        }
-
         engine->Sort();
         bridge->SyncManagedToNative();
 
@@ -990,9 +991,8 @@ namespace ECTBridge
             auto eng = GetEngine(bridge);
             auto klon = b->Clone();
             klon->EntferneGruppe();   // Kopie soll NICHT Gruppen-Mitglied werden
-            klon->Belegnummer = (klon->Art == ECTEngine::Buchungsart::Einnahme)
-                ? eng->LaufendeBelegnrEinnahmen.ToString()
-                : eng->LaufendeBelegnrAusgaben.ToString();
+            // Weitergezaehlt wird im Bearbeiten-Dialog beim Speichern.
+            klon->Belegnummer = eng->BelegnummerVorschlag(klon->Art);
             eng->Buchungen->Add(klon);
             int idx = eng->Buchungen->IndexOf(klon);
             bridge->SyncManagedToNative();

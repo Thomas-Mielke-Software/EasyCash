@@ -125,8 +125,25 @@
                                Margin="4,0"
                                Visibility="{Binding ZeigeBelegnummer,
                                    Converter={StaticResource BoolToVis}}"/>
-                    <TextBlock Grid.Column="4" Text="Beschreibung"
-                               FontWeight="SemiBold" Margin="4,0"/>
+                    <!-- Beschreibung + optionale Konto-Unterspalte (nur Journal
+                         nach Datum, Breite 0 = ausgeblendet), siehe
+                         JournalViewModel.KontoSpaltenBreite -->
+                    <Grid Grid.Column="4" Margin="4,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"
+                                              MinWidth="{Binding DataContext.KontoSpaltenBreite,
+                                                  RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              MaxWidth="{Binding DataContext.KontoSpaltenBreite,
+                                                  RelativeSource={RelativeSource AncestorType=UserControl}}"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Beschreibung" FontWeight="SemiBold"/>
+                        <TextBlock Grid.Column="1" Text="Konto" FontWeight="SemiBold"
+                                   Margin="8,0,0,0"
+                                   Visibility="{Binding DataContext.ZeigeKontoSpalte,
+                                       RelativeSource={RelativeSource AncestorType=UserControl},
+                                       Converter={StaticResource BoolToVis}}"/>
+                    </Grid>
                     <TextBlock Grid.Column="5" Text="Netto" FontWeight="SemiBold"
                                TextAlignment="Right" Margin="4,0"
                                Visibility="{Binding ZeigeSteuer,
@@ -263,6 +280,12 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
+                        <!-- Konto-Unterspalte (Journal nach Datum), 0 = aus -->
+                        <ColumnDefinition Width="Auto"
+                                          MinWidth="{Binding DataContext.KontoSpaltenBreite,
+                                              RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                          MaxWidth="{Binding DataContext.KontoSpaltenBreite,
+                                              RelativeSource={RelativeSource AncestorType=UserControl}}"/>
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="[G]" Foreground="#909090"
                                FontWeight="SemiBold" Margin="0,0,4,0"
@@ -273,6 +296,14 @@
                     <TextBlock Grid.Column="1" Text="{Binding BeschreibungText}"
                                VerticalAlignment="Top"
                                TextWrapping="Wrap"/>
+                    <TextBlock Grid.Column="2" Text="{Binding KontoText}"
+                               Margin="8,0,0,0" VerticalAlignment="Top"
+                               Foreground="#505050"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding KontoText}"
+                               Visibility="{Binding DataContext.ZeigeKontoSpalte,
+                                   RelativeSource={RelativeSource AncestorType=UserControl},
+                                   Converter={StaticResource BoolToVis}}"/>
                 </Grid>
 
                 <TextBlock Grid.Column="5" Text="{Binding NettoText}"
@@ -693,6 +724,26 @@
                     <Separator/>
                     <MenuItem Header="AfA-Abgang buchen"
                               Command="{Binding AfaAbgangCommand}"/>
+                    <!-- [Konto-Spalte] Schnellumschalter fuer die Einstellung
+                         Allgemein/Journal, nur im Journal nach Datum -->
+                    <Separator Visibility="{Binding IstDatumsModus,
+                                   Converter={StaticResource BoolToVis}}"/>
+                    <MenuItem Header="Konto-Spalte"
+                              Visibility="{Binding IstDatumsModus,
+                                  Converter={StaticResource BoolToVis}}">
+                        <MenuItem Header="Automatisch (wenn Platz ist)"
+                                  IsCheckable="False"
+                                  IsChecked="{Binding KontoSpalteAutomatisch, Mode=OneWay}"
+                                  Command="{Binding KontoSpalteAutomatischCommand}"/>
+                        <MenuItem Header="Immer anzeigen"
+                                  IsCheckable="False"
+                                  IsChecked="{Binding KontoSpalteImmer, Mode=OneWay}"
+                                  Command="{Binding KontoSpalteImmerCommand}"/>
+                        <MenuItem Header="Nie anzeigen"
+                                  IsCheckable="False"
+                                  IsChecked="{Binding KontoSpalteNie, Mode=OneWay}"
+                                  Command="{Binding KontoSpalteNieCommand}"/>
+                    </MenuItem>
                 </ContextMenu>
             </ListBox.ContextMenu>
         </ListBox>

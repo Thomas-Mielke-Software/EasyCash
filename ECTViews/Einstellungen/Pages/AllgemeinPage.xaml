@@ -31,6 +31,12 @@
             <CheckBox Content="Betrieb der letzten Buchung belassen" IsChecked="{Binding BetriebBelassen}"/>
             <CheckBox Content="Bestandskonto der letzten Buchung belassen" IsChecked="{Binding BestandskontoBelassen}"/>
 
+            <TextBlock Text="Journal" Style="{StaticResource Abschnitt}"/>
+            <CheckBox Content="Konto-Spalte im Journal nach Datum anzeigen"
+                      IsThreeState="True" IsChecked="{Binding JournalKontospalte}"/>
+            <TextBlock Style="{StaticResource Hinweis}"
+                       Text="Ausgefüllt = automatisch: die Spalte erscheint nur, wenn auch mit ihr kaum eine Beschreibung umbrechen muss. Haken = immer, leer = nie. Umschalten auch über das Kontextmenü des Journals."/>
+
             <TextBlock Text="Abschreibung" Style="{StaticResource Abschnitt}"/>
             <Grid>
                 <Grid.ColumnDefinitions>

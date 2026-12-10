@@ -151,6 +151,7 @@ namespace ECTViews.Journal
             UStSatzSpaltenBreite   = _zeigeSteuer ? SteuerSatzBreite    * Skala : 0.0;
             BelegSpaltenBreite     = BerechneBelegSpaltenBreite();
             BerechneBetragsSpalten();
+            AktualisiereKontoSpalte();   // Textbreiten haengen an der Schriftgroesse
         }
 
         // ----------------------------------------------------------
@@ -329,6 +330,165 @@ namespace ECTViews.Journal
         {
             get => _belegSpaltenBreite;
             set => SetProperty(ref _belegSpaltenBreite, value);
+        }
+
+        // ----------------------------------------------------------
+        // Konto-Spalte (nur Journal nach Datum)
+        //
+        // Sitzt rechts IN der Beschreibungszelle (eigene Unterspalte), damit
+        // die Spaltenindizes von Ansicht und Druck unveraendert bleiben; was
+        // sie an Breite bekommt, fehlt der Beschreibung. Schalter
+        // GlobaleEinstellungen.JournalKontospalte: immer / nie / automatisch
+        // (Default). Die Automatik (ECTEngine.KontoSpaltenHeuristik) blendet
+        // sie nur ein, wenn auch mit ihr hoechstens 5 % der Beschreibungen
+        // umbrechen -- bei grossem Zoom oder schmalem Fenster verschwindet
+        // sie also von selbst, und zwar an genau einer Breite (monoton, kein
+        // Flackern beim Ziehen am Fensterrand).
+        //
+        // Die Textbreiten (Beschreibungen, Kontonamen) werden nur nach dem
+        // Neuaufbau und beim Zoom gemessen; beim Groessenaendern (Splitter
+        // ziehen) wird nur neu gerechnet.
+        // ----------------------------------------------------------
+
+        private double _kontoSpaltenBreite;
+        /// <summary>Breite der Konto-Unterspalte inkl. Abstand zur
+        /// Beschreibung; 0 = ausgeblendet.</summary>
+        public double KontoSpaltenBreite
+        {
+            get => _kontoSpaltenBreite;
+            private set
+            {
+                if (SetProperty(ref _kontoSpaltenBreite, value))
+                    OnPropertyChanged(nameof(ZeigeKontoSpalte));
+            }
+        }
+
+        public bool ZeigeKontoSpalte => _kontoSpaltenBreite > 0;
+
+        /// <summary>Abstand zwischen Beschreibung und Kontoname.</summary>
+        private const double KontoAbstand = 8.0;
+
+        /// <summary>Schalter aus den Einstellungen: true = immer, false = nie,
+        /// null = automatisch. Setzen speichert die Einstellung und rechnet
+        /// die Spalte neu (fuers Kontextmenue).</summary>
+        public bool? KontoSpaltenModus
+        {
+            get => GlobaleEinstellungen.JournalKontospalte;
+            set
+            {
+                if (GlobaleEinstellungen.JournalKontospalte == value) return;
+                GlobaleEinstellungen.JournalKontospalte = value;
+                MeldeKontoSpaltenModus();
+                BerechneKontoSpalte();
+            }
+        }
+
+        // Fuer die drei Haekchen im Kontextmenue (nur lesend gebunden; das
+        // Setzen laeuft ueber die Commands).
+        public bool KontoSpalteAutomatisch => KontoSpaltenModus == null;
+        public bool KontoSpalteImmer       => KontoSpaltenModus == true;
+        public bool KontoSpalteNie         => KontoSpaltenModus == false;
+        public bool IstDatumsModus =>
+            AktuellerFilter.AnzeigeModus == JournalAnzeigeModus.Datum;
+
+        public ICommand KontoSpalteAutomatischCommand { get; }
+        public ICommand KontoSpalteImmerCommand { get; }
+        public ICommand KontoSpalteNieCommand { get; }
+
+        private void MeldeKontoSpaltenModus()
+        {
+            OnPropertyChanged(nameof(KontoSpaltenModus));
+            OnPropertyChanged(nameof(KontoSpalteAutomatisch));
+            OnPropertyChanged(nameof(KontoSpalteImmer));
+            OnPropertyChanged(nameof(KontoSpalteNie));
+        }
+
+        private double _listenBreite;
+        /// <summary>Innenbreite der Journal-Liste (vom Code-Behind bei jeder
+        /// Groessenaenderung gesetzt).</summary>
+        public double ListenBreite
+        {
+            get => _listenBreite;
+            set
+            {
+                if (Math.Abs(_listenBreite - value) < 0.5) return;
+                _listenBreite = value;
+                BerechneKontoSpalte();
+            }
+        }
+
+        // Messwerte, gueltig bis zum naechsten Neuaufbau bzw. Zoom.
+        private List<double> _beschreibungsBreiten;
+        private double _kontoBedarf;
+
+        private void MesseKontoSpaltenTexte()
+        {
+            _beschreibungsBreiten = null;
+            _kontoBedarf = 0.0;
+            if (!IstDatumsModus) return;
+
+            var zeilen = Zeilen.OfType<JournalBuchungRow>().ToList();
+            double gruppenPraefix =
+                Miss("[G]", Schriftart, System.Windows.FontWeights.SemiBold) + 4.0;
+            _beschreibungsBreiten = zeilen
+                .Select(z => Miss(z.BeschreibungText, Schriftart, System.Windows.FontWeights.Normal)
+                             + (z.IstGruppenMitglied ? gruppenPraefix : 0.0))
+                .ToList();
+
+            // Kontonamen: jeder nur einmal gemessen. Ohne einen einzigen
+            // Kontonamen gibt es auch keine Spalte.
+            double laengster = zeilen
+                .Select(z => z.KontoText)
+                .Where(k => !string.IsNullOrEmpty(k))
+                .Distinct()
+                .Select(k => Miss(k, Schriftart, System.Windows.FontWeights.Normal))
+                .DefaultIfEmpty(0.0)
+                .Max();
+            if (laengster > 0)
+                _kontoBedarf = Math.Ceiling(Math.Max(laengster,
+                    Miss("Konto", Schriftart, System.Windows.FontWeights.SemiBold))
+                    + KontoAbstand + 2.0);
+        }
+
+        /// <summary>Platz, den Beschreibung + Konto zusammen haben: Listen-
+        /// breite minus alle festen Spalten, Bildlaufleiste und Zellenrand.</summary>
+        private double BeschreibungsPlatz()
+        {
+            double fest = 2 * IconSpaltenBreite + DatumSpaltenBreite + BelegSpaltenBreite
+                + NettoSpaltenBreite + UStSatzSpaltenBreite + UStBetragSpaltenBreite
+                + BruttoSpaltenBreite + SaldoSpaltenBreite + AfaSpaltenBreite;
+            return _listenBreite - System.Windows.SystemParameters.VerticalScrollBarWidth
+                - fest - 8.0;   // Margin 4,0 der Beschreibungszelle
+        }
+
+        /// <summary>Rechnet die Breite der Konto-Spalte neu (ohne neu zu
+        /// messen, ausser die Messwerte fehlen).</summary>
+        private void BerechneKontoSpalte()
+        {
+            // Bei aktivem Konto-Filter stuende in jeder Zeile dasselbe Konto
+            // (es steht schon in der Ueberschrift) -- dann auch im Modus
+            // "immer" keine Spalte.
+            if (!IstDatumsModus || AktuellerFilter.IstKontenFilterAktiv
+                || _listenBreite <= 0)
+            {
+                KontoSpaltenBreite = 0.0;
+                return;
+            }
+            if (_beschreibungsBreiten == null)
+                MesseKontoSpaltenTexte();
+
+            // Mindestens rund zehn Zeichen, sonst bringt die Spalte nichts.
+            double kontoMin = 10 * Schriftgroesse * 0.55 + KontoAbstand;
+            KontoSpaltenBreite = Math.Floor(KontoSpaltenHeuristik.Breite(
+                KontoSpaltenModus, BeschreibungsPlatz(), _kontoBedarf, kontoMin,
+                _beschreibungsBreiten));
+        }
+
+        /// <summary>Nach Neuaufbau/Zoom: neu messen, dann neu rechnen.</summary>
+        private void AktualisiereKontoSpalte()
+        {
+            MesseKontoSpaltenTexte();
+            BerechneKontoSpalte();
         }
 
         // Selektion
@@ -747,6 +907,10 @@ namespace ECTViews.Journal
                 // Nur bei einer noch laufenden Anlage -- Abgang-Buchungen
                 // (AfaJahre==1) können nicht nochmal ausgeschieden werden.
                 () => EinzelZiel != null && EinzelZiel.AfaJahre > 1);
+
+            KontoSpalteAutomatischCommand = new RelayCommand(() => KontoSpaltenModus = null);
+            KontoSpalteImmerCommand       = new RelayCommand(() => KontoSpaltenModus = true);
+            KontoSpalteNieCommand         = new RelayCommand(() => KontoSpaltenModus = false);
         }
 
         /// <summary>
@@ -801,6 +965,13 @@ namespace ECTViews.Journal
 
             // Betragsspalten erst jetzt messen -- die Zeilen stehen.
             BerechneBetragsSpalten();
+
+            // Konto-Spalte (Journal nach Datum) braucht die festen Spalten
+            // und die Zeilen; der Schalter kann sich in den Einstellungen
+            // geaendert haben.
+            OnPropertyChanged(nameof(IstDatumsModus));
+            MeldeKontoSpaltenModus();
+            AktualisiereKontoSpalte();
 
             // Selektion wiederherstellen via Uuid-Match - überlebt jeden
             // SyncNativeToManaged-Zyklus, weil die Bridge die Uuid native
@@ -1575,13 +1746,39 @@ namespace ECTViews.Journal
             int jahr = _doc.Jahr;
             var f = AktuellerFilter;
 
-            if (f.MonatsFilter > 0)
-            {
-                if (f.MonatsFilter > 12)
-                    return $"{typ} für {f.MonatsFilter - 12}. Quartal {jahr}";
-                return $"{typ} für Monat {f.MonatsFilter:D2}/{jahr}";
-            }
-            return $"{typ} für {jahr}";
+            string titel;
+            if (f.MonatsFilter > 12)
+                titel = $"{typ} für {f.MonatsFilter - 12}. Quartal {jahr}";
+            else if (f.MonatsFilter > 0)
+                titel = $"{typ} für Monat {f.MonatsFilter:D2}/{jahr}";
+            else
+                titel = $"{typ} für {jahr}";
+
+            // Aktiven Konto-Filter nennen -- sonst sieht man der Ansicht nicht
+            // an, dass nur ein Konto gezeigt wird (Anwender-Feedback zu
+            // v4.0.33; v3 zeigte ihn ebenfalls nicht).
+            string konto = KontoFilterAnzeige(f);
+            if (konto != null)
+                titel += " - " + konto;
+            return titel;
+        }
+
+        /// <summary>
+        /// Anzeigetext des aktiven Konto-Filters ("Konto: Honorare" bzw.
+        /// "ohne Konto") oder null, wenn kein Konto-Filter aktiv ist.
+        /// Filterwerte kommen aus dem Ribbon: "Einnahmen: &lt;Konto&gt;",
+        /// "Ausgaben: &lt;Konto&gt;" oder die "noch zu keinem Konto
+        /// zugewiesene"-Labels.
+        /// </summary>
+        internal static string KontoFilterAnzeige(JournalFilter f)
+        {
+            if (f == null || !f.IstKontenFilterAktiv) return null;
+            string k = f.KontenFilter;
+            if (k.StartsWith("---")) return "ohne Konto";
+            foreach (var praefix in new[] { "Einnahmen: ", "Ausgaben: " })
+                if (k.StartsWith(praefix))
+                    return "Konto: " + k.Substring(praefix.Length);
+            return "Konto: " + k;
         }
 
         private List<string> SammleKonten(IEnumerable<Buchung> buchungen,
@@ -1691,6 +1888,7 @@ namespace ECTViews.Journal
                 DatumText = b.Datum.ToString("dd.MM.yyyy", DeDE),
                 BelegText = b.Belegnummer ?? "",
                 BeschreibungText = b.Beschreibung ?? "",
+                KontoText = b.Konto ?? "",
                 NettoText = FormatBetrag(nettoCent),
                 MwstSatzText = FormatMwstSatz(b.BruttoBetrag.MwstPromille),
                 MwstBetragText = mwstBetragCent != 0

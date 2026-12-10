@@ -109,6 +109,7 @@ namespace ECTViews.ViewModels
                     MeldeFeldLayout();   // AfaBereichAktiv haengt an der Buchungsart
                     LadeKonten();
                     LadePresets();   // Vorschlagsliste auf neue Buchungsart filtern
+                    AktualisiereBelegnummerVorschlag();
                 }
             }
         }
@@ -790,9 +791,41 @@ namespace ECTViews.ViewModels
             get => _belegnummer;
             set
             {
-                if (SetProperty(ref _belegnummer, value ?? ""))
+                value = value ?? "";
+                // Kurzwahl wie BuchenDlg::OnChangeBelegnummer: ein einzelnes
+                // "B"/"K" wird zur naechsten Bank-/Kassen-Belegnummer, danach
+                // geht es mit dem Konto weiter.
+                string kurzwahl = _doc?.BelegnummerKurzwahl(value);
+                if (kurzwahl != null)
+                    value = kurzwahl;
+                if (SetProperty(ref _belegnummer, value))
                     AktualisiereVorlage();   // $beleg in Zeilen-Templates
+                if (kurzwahl != null)
+                    RequestKontoFokus?.Invoke();
             }
+        }
+
+        /// <summary>Bittet die View, den Fokus auf die Konto-Auswahl zu setzen
+        /// (nach der B/K-Kurzwahl im Belegfeld).</summary>
+        public event Action RequestKontoFokus;
+
+        /// <summary>Der zuletzt automatisch eingesetzte Belegnummer-Vorschlag
+        /// (leer = keiner). Nur solange das Feld noch genau ihn (oder nichts)
+        /// enthaelt, ersetzt ein Wechsel der Buchungsart ihn durch den
+        /// Vorschlag der neuen Art -- eine eigene Eingabe bleibt stehen.</summary>
+        private string _belegVorschlag = "";
+
+        /// <summary>Belegt das Belegfeld mit dem Vorschlag der aktuellen
+        /// Buchungsart (Laufende Belegnummern, "E0001"/"A0001"), ohne eine
+        /// eigene Eingabe zu ueberschreiben. Beim Bearbeiten nichts tun.</summary>
+        private void AktualisiereBelegnummerVorschlag(bool erzwingen = false)
+        {
+            if (_doc == null || (IstBearbeitung && !erzwingen)) return;
+            string neu = _doc.BelegnummerVorschlag(
+                _istAusgabe ? Buchungsart.Ausgabe : Buchungsart.Einnahme);
+            if (erzwingen || _belegnummer.Length == 0 || _belegnummer == _belegVorschlag)
+                Belegnummer = neu;
+            _belegVorschlag = neu;
         }
 
         // ----------------------------------------------
@@ -1235,10 +1268,12 @@ namespace ECTViews.ViewModels
             // Buchungsjahr. "Datum belassen" greift erst beim Weiterbuchen.
             SetzeFrischesDatum();
 
-            // Belegnummer vorbelegen
-            _belegnummer = ausgaben
-                ? doc.LaufendeBelegnrAusgaben.ToString()
-                : doc.LaufendeBelegnrEinnahmen.ToString();
+            // Belegnummer vorbelegen: "A0001"/"E0001", sofern die laufenden
+            // Belegnummern der Buchungsart eingeschaltet sind, sonst leer
+            // (wie buchendlg.cpp::InitDlg). Direkt ins Feld, der Setter
+            // wuerde die Vorlage nachrechnen, die es noch nicht gibt.
+            _belegnummer = _belegVorschlag = doc.BelegnummerVorschlag(
+                ausgaben ? Buchungsart.Ausgabe : Buchungsart.Einnahme);
 
             OkCommand = new RelayCommand(OnOk, CanOk);
             AbbrechenCommand = new RelayCommand(OnAbbrechen);
@@ -1520,6 +1555,10 @@ namespace ECTViews.ViewModels
             ErgebnisBuchungen = BaueAlleBuchungen();
             Ergebnis = ErgebnisBuchungen[0];
             MerkeFeldWerte();
+            // Laufende Belegnummer(n) weiterzaehlen, falls die vorgeschlagene
+            // gebucht wurde (Port BuchenDlg::OnOK). Der Aufrufer synchronisiert
+            // danach managed --> nativ, damit kommt der Zaehler ins Dokument.
+            _doc.VermerkeVergebeneBelegnummern(ErgebnisBuchungen);
 
             Bestaetigt = true;
             RequestClose?.Invoke();
@@ -1559,6 +1598,9 @@ namespace ECTViews.ViewModels
 
             var buchungen = BaueAlleBuchungen();
             MerkeFeldWerte();
+            // Vor dem Persistieren: der Aufrufer synchronisiert managed -->
+            // nativ und nimmt den weitergezaehlten Zaehler gleich mit.
+            _doc.VermerkeVergebeneBelegnummern(buchungen);
 
             // Persistieren ueberlaesst der ViewModel dem nativen Aufrufer
             // (Einfuegen in die Engine, Sync, Modified-Flag). Geschieht
@@ -1680,10 +1722,9 @@ namespace ECTViews.ViewModels
             if (!GlobaleEinstellungen.BuchungsdatumBelassen)
                 SetzeFrischesDatum();
 
-            // Belegnummer wie bei einem frisch geoeffneten Dialog vorbelegen.
-            Belegnummer = IstAusgabe
-                ? _doc.LaufendeBelegnrAusgaben.ToString()
-                : _doc.LaufendeBelegnrEinnahmen.ToString();
+            // Belegnummer wie bei einem frisch geoeffneten Dialog vorbelegen
+            // (der Zaehler ist beim Weiterbuchen schon weitergerueckt).
+            AktualisiereBelegnummerVorschlag(erzwingen: true);
 
             // Etwaige stehengebliebene Fehlertexte loeschen.
             DatumError = ""; BetragError = ""; MwstError = "";

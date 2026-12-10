@@ -196,9 +196,9 @@ public:
         auto eng = GetEngine(bridge);
         auto klon = b->Clone();
         klon->Uuid = System::Guid::NewGuid();   // neue Identitaet für den Klon
-        klon->Belegnummer = (klon->Art == ECTEngine::Buchungsart::Einnahme)
-            ? eng->LaufendeBelegnrEinnahmen.ToString()
-            : eng->LaufendeBelegnrAusgaben.ToString();
+        // "E0001"/"A0001" bzw. leer (Einstellung aus). Weitergezaehlt wird
+        // im Bearbeiten-Dialog beim Speichern, wenn die Nummer stehen bleibt.
+        klon->Belegnummer = eng->BelegnummerVorschlag(klon->Art);
         eng->Buchungen->Add(klon);
         eng->Sort();
         bridge->SyncManagedToNative();

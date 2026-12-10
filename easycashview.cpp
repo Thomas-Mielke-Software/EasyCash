@@ -11220,6 +11220,22 @@ BOOL CEasyCashView::OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERIN
 {
 	CPluginElement *pPluginDaten = ((CMainFrame*)AfxGetMainWnd())->m_pPlugins;
 
+#ifdef USE_ECTENGINE
+	// Der Zoom wirkt nur auf die eigenen Ansichten (Journal, Formlos,
+	// Formular). Ein ActiveX-Plugin hat keinen Zoom-Kanal -- dort waeren
+	// Ribbon-Knopf, Zoom-Menue und Strg+'+'/'-' wirkungslos, also ausgrauen.
+	// (Ein gesperrter Befehl blockiert auch den Accelerator: CWnd::OnCommand
+	// fragt vor dem Zustellen den CN_UPDATE_COMMAND_UI-Zustand ab.)
+	if (pPluginWnd && nCode == CN_UPDATE_COMMAND_UI
+		&& (nID == ID_VIEW_ZOOM_SWITCH
+			|| nID == ID_ZOOMFAKTOR_VERGROESSERN || nID == ID_ZOOMFAKTOR_VERKLEINERN
+			|| (nID >= ID_ZOOMFAKTOR_50 && nID <= ID_ZOOMFAKTOR_300)))
+	{
+		((CCmdUI*)pExtra)->Enable(FALSE);
+		return TRUE;
+	}
+#endif
+
 	// Submenü Dauerbuchungen ausführen (bis Monat)
 	if (nID >= ID_BUCHEN_DAUAUS_JANUAR && nID <= ID_BUCHEN_DAUAUS_DEZEMBER && nCode == CN_UPDATE_COMMAND_UI)
 	{

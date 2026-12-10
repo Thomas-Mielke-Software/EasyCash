@@ -85,6 +85,23 @@ namespace ECTEngine
 
         public static int  AbschreibungGenauigkeit { get => GetInt(AG + "AbschreibungGenauigkeit", 2); set => SetInt(AG + "AbschreibungGenauigkeit", value); }
 
+        /// <summary>Konto-Spalte im Journal nach Datum (nur v4): true = immer
+        /// anzeigen, false = nie, null = automatisch (nur wenn auch mit ihr
+        /// höchstens 5 % der Beschreibungen umbrechen; Default). ini: 1/0/2.</summary>
+        public static bool? JournalKontospalte
+        {
+            get
+            {
+                switch (GetInt(AG + "JournalKontospalte", 2))
+                {
+                    case 0:  return false;
+                    case 1:  return true;
+                    default: return null;
+                }
+            }
+            set => SetInt(AG + "JournalKontospalte", value == null ? 2 : (value.Value ? 1 : 0));
+        }
+
         // ---------------------------------------------------------------------
         // E/Ü-Einstellungen  ([Allgemein])  -- aus dem alten CEinstellungen4
         // (Voranmeldungszeitraum siehe MonatlicheVoranmeldung weiter oben:

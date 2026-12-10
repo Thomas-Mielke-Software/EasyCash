@@ -279,13 +279,116 @@ namespace ECTEngine
         /// </summary>
         public int InkrementBuchungszaehler() => ++Buchungszaehler;
 
-        /// <summary>Gibt die nächste Belegnummer für die Art zurück und inkrementiert.</summary>
-        public string NaechsteBelegnummer(Buchungsart art)
+        // ----------------------------------------------
+        // Laufende Belegnummern (Port aus buchendlg.cpp)
+        //
+        // Format wie v3: Buchstabe + vierstellige Zahl ("E0001", "A0042",
+        // "B0007", "K0003"). E/A schlägt der Buchen-Dialog selbst vor (je
+        // nach Buchungsart, nur wenn die Einstellung "laufende Belegnummern
+        // erzeugen" an ist), B/K erscheinen, wenn man ein einzelnes "B"
+        // bzw. "K" ins Belegfeld tippt (BuchenDlg::OnChangeBelegnummer).
+        //
+        // Hochgezählt wird NUR, wenn die vorgeschlagene Nummer tatsächlich
+        // gebucht wurde -- also nicht, wenn der Anwender sie überschrieben
+        // hat. Das ist dieselbe Regel wie in BuchenDlg::OnOK, aber nicht an
+        // "neue Buchung" gebunden: v3 zählte bei "Kopieren mit neuer
+        // Belegnummer" nicht weiter (Bedingung !m_ppb), die nächste Buchung
+        // bekam dieselbe Nummer noch einmal.
+        // ----------------------------------------------
+
+        /// <summary>Belegnummer im v3-Format, z.B. ('A', 42) --> "A0042".</summary>
+        public static string FormatiereBelegnummer(char praefix, int nummer) =>
+            praefix + nummer.ToString("0000", System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// Vorschlag für das Belegfeld einer neuen Buchung der Art -- oder ""
+        /// wenn die Einstellung "laufende Belegnummern für Einnahmen bzw.
+        /// Ausgaben erzeugen" aus ist (v3: leeres Feld).
+        /// </summary>
+        public string BelegnummerVorschlag(Buchungsart art)
         {
-            if (art == Buchungsart.Einnahme)
-                return (LaufendeBelegnrEinnahmen++).ToString();
-            else
-                return (LaufendeBelegnrAusgaben++).ToString();
+            if (art == Buchungsart.Ausgabe)
+                return GlobaleEinstellungen.ErzeugeBelegnrAusgaben
+                    ? FormatiereBelegnummer('A', LaufendeBelegnrAusgaben) : "";
+            return GlobaleEinstellungen.ErzeugeBelegnrEinnahmen
+                ? FormatiereBelegnummer('E', LaufendeBelegnrEinnahmen) : "";
+        }
+
+        /// <summary>
+        /// Kurzwahl im Belegfeld: ein einzelnes "B"/"b" bzw. "K"/"k" wird zur
+        /// nächsten Bank- bzw. Kassen-Belegnummer, sofern deren Einstellung an
+        /// ist. Sonst null (Eingabe bleibt, wie sie ist).
+        /// </summary>
+        public string BelegnummerKurzwahl(string eingabe)
+        {
+            if (eingabe == null || eingabe.Length != 1) return null;
+            switch (char.ToUpperInvariant(eingabe[0]))
+            {
+                case 'B':
+                    return GlobaleEinstellungen.ErzeugeBelegnrBank
+                        ? FormatiereBelegnummer('B', LaufendeBelegnrBank) : null;
+                case 'K':
+                    return GlobaleEinstellungen.ErzeugeBelegnrKasse
+                        ? FormatiereBelegnummer('K', LaufendeBelegnrKasse) : null;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// Zählt die laufenden Belegnummern weiter, deren aktuelle Nummer in
+        /// den gebuchten Buchungen vorkommt (jeder Zähler höchstens einmal).
+        /// E nur in Einnahmen, A nur in Ausgaben, B/K in beiden; immer nur bei
+        /// eingeschalteter Einstellung. "Vorkommen" heißt: gleich, oder als
+        /// Anfang/Teil mit Nicht-Ziffer danach -- ein Beleg-Template der
+        /// Vorlage wie "$beleg/1" macht daraus "A0042/1", die Nummer ist
+        /// trotzdem vergeben; "A00421" dagegen ist eine andere Nummer.
+        /// </summary>
+        /// <returns>true, wenn mindestens ein Zähler erhöht wurde.</returns>
+        public bool VermerkeVergebeneBelegnummern(IEnumerable<Buchung> gebucht)
+        {
+            if (gebucht == null) return false;
+            var liste = gebucht.Where(b => b != null).ToList();
+
+            bool Vergeben(char praefix, int nummer, Buchungsart? nurArt)
+            {
+                string nr = FormatiereBelegnummer(praefix, nummer);
+                return liste.Any(b => (nurArt == null || b.Art == nurArt)
+                                      && EnthaeltBelegnummer(b.Belegnummer, nr));
+            }
+
+            bool geaendert = false;
+            if (GlobaleEinstellungen.ErzeugeBelegnrEinnahmen
+                && Vergeben('E', LaufendeBelegnrEinnahmen, Buchungsart.Einnahme))
+            { LaufendeBelegnrEinnahmen++; geaendert = true; }
+            if (GlobaleEinstellungen.ErzeugeBelegnrAusgaben
+                && Vergeben('A', LaufendeBelegnrAusgaben, Buchungsart.Ausgabe))
+            { LaufendeBelegnrAusgaben++; geaendert = true; }
+            if (GlobaleEinstellungen.ErzeugeBelegnrBank
+                && Vergeben('B', LaufendeBelegnrBank, null))
+            { LaufendeBelegnrBank++; geaendert = true; }
+            if (GlobaleEinstellungen.ErzeugeBelegnrKasse
+                && Vergeben('K', LaufendeBelegnrKasse, null))
+            { LaufendeBelegnrKasse++; geaendert = true; }
+            return geaendert;
+        }
+
+        /// <summary>Kommt <paramref name="nummer"/> in <paramref name="beleg"/>
+        /// vor, ohne dass direkt danach eine Ziffer folgt?</summary>
+        public static bool EnthaeltBelegnummer(string beleg, string nummer)
+        {
+            if (string.IsNullOrEmpty(beleg) || string.IsNullOrEmpty(nummer)) return false;
+            int start = 0;
+            while (true)
+            {
+                int i = beleg.IndexOf(nummer, start, StringComparison.OrdinalIgnoreCase);
+                if (i < 0) return false;
+                int ende = i + nummer.Length;
+                bool linksFrei = i == 0 || !char.IsLetterOrDigit(beleg[i - 1]);
+                if (linksFrei && (ende >= beleg.Length || !char.IsDigit(beleg[ende])))
+                    return true;
+                start = i + 1;
+            }
         }
 
         // ----------------------------------------------

@@ -46,6 +46,11 @@ namespace ECTViews.Journal
             {
                 _vmSubscribed.ScrollIntoViewRequest += OnScrollIntoViewRequest;
                 _vmSubscribed.MehrfachSelektionRequest += OnMehrfachSelektion;
+                // Breiten sofort melden -- kommt das ViewModel erst nach dem
+                // ersten Layout, gaebe es sonst bis zum naechsten
+                // Groessenwechsel keine Konto-Spalte.
+                if (ActualWidth > 0)
+                    OnControlSizeChanged(this, null);
             }
         }
 
@@ -342,6 +347,10 @@ namespace ECTViews.Journal
             if (listWidth <= 0) listWidth = ActualWidth;
             double max = System.Math.Max(60, listWidth / 4);
             vm.BelegMaxBreite = max;
+
+            // Konto-Spalte (Journal nach Datum) rechnet mit dem Platz, der
+            // neben den festen Spalten fuer die Beschreibung bleibt.
+            vm.ListenBreite = listWidth;
         }
 
         /// <summary>

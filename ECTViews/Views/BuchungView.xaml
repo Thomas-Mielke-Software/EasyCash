@@ -610,7 +610,7 @@
                 <TextBlock Grid.Column="2" Text="{Binding FeldKonto.Beschriftung}"
                            Style="{StaticResource LabelStyle}"
                            Visibility="{Binding FeldKonto.Sichtbar, Converter={StaticResource BoolToVis}}"/>
-                <ComboBox Grid.Column="3"
+                <ComboBox Grid.Column="3" x:Name="KontoBox"
                           SelectedItem="{Binding SelectedKonto, UpdateSourceTrigger=PropertyChanged}"
                           ItemsSource="{Binding Konten}"
                           Visibility="{Binding FeldKonto.Sichtbar, Converter={StaticResource BoolToVis}}"

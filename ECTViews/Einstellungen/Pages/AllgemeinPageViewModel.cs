@@ -22,6 +22,10 @@ namespace ECTViews.EinstellungenUi.Pages
         public bool BelegnrBank      { get => GlobaleEinstellungen.ErzeugeBelegnrBank;      set { GlobaleEinstellungen.ErzeugeBelegnrBank = value;      OnPropertyChanged(); } }
         public bool BelegnrKasse     { get => GlobaleEinstellungen.ErzeugeBelegnrKasse;     set { GlobaleEinstellungen.ErzeugeBelegnrKasse = value;     OnPropertyChanged(); } }
 
+        /// <summary>Tri-State: true = Konto-Spalte immer, false = nie,
+        /// null = automatisch (Default).</summary>
+        public bool? JournalKontospalte { get => GlobaleEinstellungen.JournalKontospalte; set { GlobaleEinstellungen.JournalKontospalte = value; OnPropertyChanged(); } }
+
         // Weiterbuchen-Verhalten
         public bool TaeglichBuchen        { get => GlobaleEinstellungen.TaeglichBuchen;        set { GlobaleEinstellungen.TaeglichBuchen = value;        OnPropertyChanged(); } }
         public bool BuchungsdatumBelassen { get => GlobaleEinstellungen.BuchungsdatumBelassen; set { GlobaleEinstellungen.BuchungsdatumBelassen = value; OnPropertyChanged(); } }
