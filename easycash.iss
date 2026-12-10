@@ -3,9 +3,9 @@
 
 [Setup]
 AppName=EasyCash&Tax
-AppVerName=EasyCash&Tax 4.0.33 (beta)
-AppVersion=4.0.33
-VersionInfoVersion=4.0.33.456
+AppVerName=EasyCash&Tax 4.0.34 (beta)
+AppVersion=4.0.34
+VersionInfoVersion=4.0.34.460
 AppCopyright=© 1998-2026 Thomas Mielke Softwareentwicklung
 VersionInfoCompany=Thomas Mielke Softwareentwicklung
 VersionInfoProductName=EasyCash&Tax
